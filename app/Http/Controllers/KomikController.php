@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreKomikRequest;
+use App\Http\Requests\UpdateKomikRequest;
+use App\Http\Resources\KomikResource;
 use App\Models\Komik;
-use Illuminate\Http\Request;
 
 class KomikController extends Controller
 {
@@ -12,24 +14,23 @@ class KomikController extends Controller
      */
     public function index()
     {
-        return response()->json(Komik::all());
+        return KomikResource::collection(Komik::all());
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreKomikRequest $request)
     {
-        $komik = Komik::create($request->only([
-            'judul',
-            'penulis',
-            'kategori_id',
-            'stok',
-            'status',
-            'file_pdf',
-        ]));
+        $data = $request->safe()->except('file_pdf');
 
-        return response()->json($komik, 201);
+        if ($request->hasFile('file_pdf')) {
+            $data['file_pdf'] = $request->file('file_pdf')->store('komiks', 'public');
+        }
+
+        $komik = Komik::create($data)->refresh();
+
+        return new KomikResource($komik);
     }
 
     /**
@@ -39,25 +40,25 @@ class KomikController extends Controller
     {
         $komik = Komik::findOrFail($id);
 
-        return response()->json($komik);
+        return new KomikResource($komik);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, string $id)
+    public function update(UpdateKomikRequest $request, string $id)
     {
         $komik = Komik::findOrFail($id);
-        $komik->update($request->only([
-            'judul',
-            'penulis',
-            'kategori_id',
-            'stok',
-            'status',
-            'file_pdf',
-        ]));
 
-        return response()->json($komik);
+        $data = $request->safe()->except('file_pdf');
+
+        if ($request->hasFile('file_pdf')) {
+            $data['file_pdf'] = $request->file('file_pdf')->store('komiks', 'public');
+        }
+
+        $komik->update($data);
+
+        return new KomikResource($komik);
     }
 
     /**

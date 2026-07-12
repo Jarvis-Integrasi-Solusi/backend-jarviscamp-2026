@@ -90,6 +90,51 @@ DELETE      api/komik/{komik}         komik.destroy     → KomikController@dest
 Endpoint `anggota` yang kamu buat harus mengikuti pola nama route dan struktur yang sama persis
 (`anggota.index`, `anggota.store`, dst).
 
+## Pekan 4 — Validation, Resource, Request, Response
+
+### Sudah Dikerjakan (Praktikum)
+
+- **Form Request** — `StoreKomikRequest`/`UpdateKomikRequest` dan
+  `StoreKategoriRequest`/`UpdateKategoriRequest` (`app/Http/Requests/`), diterapkan di
+  `KomikController` dan `KategoriController` (method `store` & `update`).
+  - Komik: `judul` (required, string, max 255), `penulis` (required, string, max 255),
+    `kategori_id` (required, integer), `stok` (required, integer, min 0), `file_pdf`
+    (nullable, file, mimes:pdf, max 2048 kb — file yang diunggah disimpan ke
+    `storage/app/public/komiks` lewat disk `public`).
+  - Kategori: `nama_kategori` (required, string, max 100).
+- **API Resource** — `KomikResource` dan `KategoriResource` (`app/Http/Resources/`),
+  diterapkan di semua method `KomikController`/`KategoriController` yang mengembalikan data
+  (`index`, `show`, `store`, `update`). Hanya field yang relevan yang ditampilkan, dan
+  `created_at`/`updated_at` diformat konsisten (`Y-m-d H:i:s`).
+- **Custom exception handling untuk API** — diatur di `bootstrap/app.php` lewat
+  `withExceptions()`. Untuk semua request yang diawali `api/*`, exception apa pun dibalikin
+  sebagai JSON `{ "success": false, "message": "..." }` dengan status code yang sesuai:
+  - `ModelNotFoundException` (termasuk dari `findOrFail`) → 404
+  - `ValidationException` → 422 (plus field `errors` berisi detail per-field, tambahan di
+    luar format minimum supaya lebih mudah dipakai peserta)
+  - HTTP exception lain (405, 403, dst) → status code aslinya
+  - Exception umum lainnya → 500
+
+  Sudah diuji manual: akses `GET /api/komik/{id-tidak-ada}` dan `POST` dengan payload kosong
+  ke `/api/komik` dan `/api/kategori` — semuanya balik JSON rapi, bukan halaman HTML error
+  Laravel.
+
+### Tugas Kamu
+
+Buat Form Request (`StoreAnggotaRequest`/`UpdateAnggotaRequest`) dan `AnggotaResource` dengan
+pola yang identik seperti Komik/Kategori di atas, lalu terapkan di `AnggotaController`
+(`store` & `update` untuk Form Request; semua method yang me-return data untuk Resource).
+
+Aturan validasi untuk `anggota`:
+
+- `nama`: required, string
+- `no_hp`: required, regex nomor telepon Indonesia (contoh pattern: `/^(\+62|62|0)8[1-9][0-9]{6,10}$/`)
+
+Kamu **tidak perlu** membuat ulang exception handling — yang sudah ada di `bootstrap/app.php`
+otomatis berlaku untuk semua route `api/*`, termasuk `anggota`. Jadi error validasi dan
+data-tidak-ketemu (404) untuk endpoint `anggota` seharusnya sudah otomatis balik JSON rapi
+begitu Form Request dan route-nya terpasang dengan benar.
+
 ## Cara Menjalankan
 
 ```bash
@@ -98,5 +143,6 @@ cp .env.example .env
 # sesuaikan DB_DATABASE, DB_USERNAME, DB_PASSWORD di .env dengan MySQL lokal kamu
 php artisan key:generate
 php artisan migrate --seed
+php artisan storage:link
 php artisan serve
 ```

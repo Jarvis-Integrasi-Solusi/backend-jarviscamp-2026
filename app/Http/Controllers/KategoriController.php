@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreKategoriRequest;
+use App\Http\Requests\UpdateKategoriRequest;
+use App\Http\Resources\KategoriResource;
 use App\Models\Kategori;
-use Illuminate\Http\Request;
 
 class KategoriController extends Controller
 {
@@ -12,17 +14,17 @@ class KategoriController extends Controller
      */
     public function index()
     {
-        return response()->json(Kategori::all());
+        return KategoriResource::collection(Kategori::all());
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreKategoriRequest $request)
     {
-        $kategori = Kategori::create($request->only('nama_kategori'));
+        $kategori = Kategori::create($request->validated());
 
-        return response()->json($kategori, 201);
+        return new KategoriResource($kategori);
     }
 
     /**
@@ -32,18 +34,18 @@ class KategoriController extends Controller
     {
         $kategori = Kategori::findOrFail($id);
 
-        return response()->json($kategori);
+        return new KategoriResource($kategori);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, string $id)
+    public function update(UpdateKategoriRequest $request, string $id)
     {
         $kategori = Kategori::findOrFail($id);
-        $kategori->update($request->only('nama_kategori'));
+        $kategori->update($request->validated());
 
-        return response()->json($kategori);
+        return new KategoriResource($kategori);
     }
 
     /**
