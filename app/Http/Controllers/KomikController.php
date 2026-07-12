@@ -6,15 +6,23 @@ use App\Http\Requests\StoreKomikRequest;
 use App\Http\Requests\UpdateKomikRequest;
 use App\Http\Resources\KomikResource;
 use App\Models\Komik;
+use App\Services\KomikService;
+use App\Traits\ApiResponse;
 
 class KomikController extends Controller
 {
+    use ApiResponse;
+
+    public function __construct(protected KomikService $komikService) {}
+
     /**
      * Display a listing of the resource.
      */
     public function index()
     {
-        return KomikResource::collection(Komik::all());
+        $komiks = $this->komikService->index();
+
+        return $this->success(KomikResource::collection($komiks), 'Daftar komik berhasil diambil.');
     }
 
     /**
@@ -28,9 +36,9 @@ class KomikController extends Controller
             $data['file_pdf'] = $request->file('file_pdf')->store('komiks', 'public');
         }
 
-        $komik = Komik::create($data)->refresh();
+        $komik = $this->komikService->store($data);
 
-        return new KomikResource($komik);
+        return $this->success(new KomikResource($komik), 'Komik berhasil ditambahkan.', 201);
     }
 
     /**
@@ -38,9 +46,9 @@ class KomikController extends Controller
      */
     public function show(string $id)
     {
-        $komik = Komik::findOrFail($id);
+        $komik = Komik::with('kategori')->findOrFail($id);
 
-        return new KomikResource($komik);
+        return $this->success(new KomikResource($komik), 'Detail komik berhasil diambil.');
     }
 
     /**
@@ -58,7 +66,7 @@ class KomikController extends Controller
 
         $komik->update($data);
 
-        return new KomikResource($komik);
+        return $this->success(new KomikResource($komik->fresh('kategori')), 'Komik berhasil diperbarui.');
     }
 
     /**
@@ -69,6 +77,6 @@ class KomikController extends Controller
         $komik = Komik::findOrFail($id);
         $komik->delete();
 
-        return response()->json(null, 204);
+        return $this->success(null, 'Komik berhasil dihapus.');
     }
 }

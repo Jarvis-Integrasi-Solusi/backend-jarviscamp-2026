@@ -46,6 +46,13 @@ Kolom yang dibutuhkan untuk tabel `anggota`:
 Catatan: sama seperti tabel lain pekan ini, **jangan tambahkan relasi Eloquent** dulu — cukup
 kolom dan foreign key biasa (kalau nanti ada) tanpa `belongsTo`/`hasMany`.
 
+> **Update Pekan 5:** migration (`database/migrations/*_create_anggota_table.php`) dan model
+> (`app/Models/Anggota.php`) untuk tabel `anggota` **sudah dibuat duluan** oleh praktikum,
+> karena tabel `peminjaman` di Pekan 5 butuh foreign key ke `anggota` supaya bisa jalan. Jadi
+> untuk tugas di atas kamu tinggal perlu bikin **factory dan seeder**-nya saja (kolom &
+> struktur tabelnya sudah sesuai spec di atas, tinggal dicek). Model `Anggota` juga sudah
+> punya relasi `hasMany(Peminjaman::class)` — lihat bagian Pekan 5.
+
 ## Pekan 3 — Controller, REST API, CRUD Endpoint
 
 ### Sudah Dikerjakan (Praktikum)
@@ -134,6 +141,96 @@ Kamu **tidak perlu** membuat ulang exception handling — yang sudah ada di `boo
 otomatis berlaku untuk semua route `api/*`, termasuk `anggota`. Jadi error validasi dan
 data-tidak-ketemu (404) untuk endpoint `anggota` seharusnya sudah otomatis balik JSON rapi
 begitu Form Request dan route-nya terpasang dengan benar.
+
+## Pekan 5 — Relasi dan Best Practice REST API
+
+### Sudah Dikerjakan (Praktikum)
+
+Pekan ini dikerjakan dalam dua tahap yang urutannya **sengaja dibuat begitu** — bukan sekadar
+pola, tapi ada alasannya:
+
+**Tahap A — fitur Peminjaman dulu, sebelum refactor apa pun.**
+Alasannya: relasi Eloquent (`belongsTo`/`hasMany`) baru masuk akal kalau ada kebutuhan nyata
+yang memakainya — dalam kasus ini, fitur pinjam-komik butuh tabel `peminjaman` yang
+menghubungkan `anggota` dan `komiks`. Kalau relasi dibuat duluan tanpa fitur yang
+memakainya, peserta cuma menghafal syntax `hasMany`/`belongsTo` tanpa paham buat apa.
+Yang dikerjakan di tahap ini:
+
+- **Migration** `peminjaman`: `anggota_id` & `komik_id` (foreign key sungguhan, `constrained()`
+  + `cascadeOnDelete()`), `tanggal_pinjam`, `tanggal_kembali` (nullable), `status` (enum
+  `dipinjam`/`dikembalikan`/`telat`, default `dipinjam`).
+- **Relasi Eloquent** — baru ditambahkan di tahap ini, setelah tabel `peminjaman` ada:
+  `Anggota::peminjaman()` (hasMany), `Komik::peminjaman()` (hasMany), `Komik::kategori()`
+  (belongsTo), `Kategori::komiks()` (hasMany), `Peminjaman::anggota()` &
+  `Peminjaman::komik()` (belongsTo). Relasi `Komik`↔`Kategori` ini yang sejak Pekan 2 sengaja
+  belum dibuat, sekarang baru masuk akal karena `KomikResource` butuh nama kategori
+  (lihat Tahap B).
+- **`PeminjamanController::store()`** — untuk sekarang logic-nya masih langsung di controller
+  (belum dirapikan ke Service, itu menyusul di Tahap B untuk `KomikController`): cek stok
+  komik, kalau `< 1` lempar exception `"Stok komik habis"`, kalau cukup buat record
+  `peminjaman` (status `dipinjam`) dan kurangi stok komik sebanyak 1 (dibungkus
+  `DB::transaction()` supaya dua operasi tulis itu atomik).
+- Route `POST /api/peminjaman` didaftarkan manual (bukan `apiResource`, karena baru ada
+  method `store`).
+- Sudah diuji manual: pinjam komik dengan stok cukup → berhasil, stok berkurang 1. Pinjam
+  komik dengan stok 0 → dapat error rapi `{"success":false,"message":"Stok komik habis"}`
+  **tanpa perlu nulis exception handling baru** — otomatis kepakai dari handler global Pekan 4.
+  Ini sekaligus jadi bukti kenapa taruh exception handling di satu tempat terpusat itu
+  berguna: fitur baru otomatis dapat manfaatnya.
+
+**Tahap B — baru setelah fitur peminjaman jalan, refactor `KomikController`.**
+Alasannya: refactor ke Service Layer paling kelihatan manfaatnya kalau ada logic bisnis
+nyata yang dipindah (bukan cuma CRUD kosong), dan supaya peserta lihat dulu kode yang
+"berantakan" (logic nempel di controller) sebelum lihat versi yang dirapikan — jadi paham
+masalah yang mau diselesaikan, bukan cuma niru pola. Yang dikerjakan:
+
+- **`app/Services/KomikService.php`** — logic `index()` dan `store()` dipindah dari
+  `KomikController` ke sini. `index()` pakai `Komik::with('kategori')->get()` (eager
+  loading), supaya tidak N+1 query saat `KomikResource` menampilkan nama kategori. Sudah
+  dicek pakai `DB::getQueryLog()`: `index()` untuk 15 komik cuma 2 query (1 untuk komik,
+  1 batched untuk semua kategori terkait), bukan 1 + 15.
+- **`app/Traits/ApiResponse.php`** — method `success()` dan `error()`, format standar
+  `{ success, message, data }`. Dipakai di semua response `KomikController` (termasuk
+  `destroy`, yang sekarang balik `200` dengan body `{success:true, message:..., data:null}`
+  alih-alih `204` kosong, biar formatnya konsisten di semua endpoint).
+- **`KomikResource`** diupdate, sekarang ikut menampilkan `nama_kategori` (dari relasi
+  `kategori`, pakai `whenLoaded()` supaya tidak memicu lazy-load kalau relasinya kebetulan
+  belum di-eager-load).
+
+### Tugas Kamu
+
+1. **Fitur Pengembalian** — buat endpoint untuk update `peminjaman` jadi status
+   `dikembalikan`, sekaligus mengembalikan stok komik terkait `+1`. Tangani juga kasus
+   telat: kalau `tanggal_kembali` yang diinput lewat dari jadwal yang seharusnya, status
+   jadi `telat` alih-alih `dikembalikan`. Pola errornya ikuti yang sudah ada (manfaatkan
+   exception handling Pekan 4, tidak perlu bikin baru).
+2. **Setelah fitur Pengembalian jalan**, baru refactor `AnggotaController` dan
+   `KategoriController` dengan pola yang sama seperti `KomikController` di Tahap B:
+   `AnggotaService`/`KategoriService` + trait `ApiResponse` (trait-nya boleh dipakai ulang,
+   tidak perlu dibuat ulang) untuk response yang konsisten.
+
+### Endpoint yang Sudah Jadi (Referensi Pola)
+
+Hasil `php artisan route:list --path=api`:
+
+```
+GET|HEAD    api/kategori              kategori.index    → KategoriController@index
+POST        api/kategori              kategori.store    → KategoriController@store
+GET|HEAD    api/kategori/{kategori}   kategori.show     → KategoriController@show
+PUT|PATCH   api/kategori/{kategori}   kategori.update   → KategoriController@update
+DELETE      api/kategori/{kategori}   kategori.destroy  → KategoriController@destroy
+
+GET|HEAD    api/komik                 komik.index       → KomikController@index
+POST        api/komik                 komik.store       → KomikController@store
+GET|HEAD    api/komik/{komik}         komik.show        → KomikController@show
+PUT|PATCH   api/komik/{komik}         komik.update      → KomikController@update
+DELETE      api/komik/{komik}         komik.destroy     → KomikController@destroy
+
+POST        api/peminjaman                              → PeminjamanController@store
+```
+
+Endpoint pengembalian yang kamu buat sebaiknya mengikuti pola yang sama (mis. `PUT` atau
+`PATCH /api/peminjaman/{id}/kembalikan`, atau pola lain yang konsisten dengan REST).
 
 ## Cara Menjalankan
 

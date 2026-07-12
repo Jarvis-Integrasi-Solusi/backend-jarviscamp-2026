@@ -19,6 +19,7 @@ class KomikResource extends JsonResource
             'judul' => $this->judul,
             'penulis' => $this->penulis,
             'kategori_id' => $this->kategori_id,
+            'nama_kategori' => $this->whenLoaded('kategori', fn () => $this->kategori->nama_kategori),
             'stok' => $this->stok,
             'status' => $this->status,
             'file_pdf' => $this->file_pdf,
