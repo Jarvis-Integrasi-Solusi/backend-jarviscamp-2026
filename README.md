@@ -232,6 +232,91 @@ POST        api/peminjaman                              → PeminjamanController
 Endpoint pengembalian yang kamu buat sebaiknya mengikuti pola yang sama (mis. `PUT` atau
 `PATCH /api/peminjaman/{id}/kembalikan`, atau pola lain yang konsisten dengan REST).
 
+## Pekan 6 — Autentikasi
+
+### Sudah Dikerjakan (Praktikum)
+
+- **Setup Laravel Sanctum** — `composer require laravel/sanctum`, migration
+  `personal_access_tokens` dijalankan, trait `Laravel\Sanctum\HasApiTokens` dipasang di
+  `App\Models\User`.
+- **`AuthController`** (`app/Http/Controllers/AuthController.php`):
+  - `login()` — validasi `email` & `password`, dicek ke tabel `users` pakai `Hash::check()`.
+    Kalau salah, lempar `ValidationException` (balik JSON 422 rapi lewat exception handling
+    yang sudah ada). Kalau cocok, buat token baru lewat `$user->createToken()` dan balikin
+    plain text token-nya.
+  - `logout()` — revoke token yang lagi dipakai request saat ini
+    (`$request->user()->currentAccessToken()->delete()`).
+- **Route** — `POST /api/login` didaftarkan **tanpa** middleware (harus bisa diakses publik
+  supaya orang bisa login). `POST /api/logout` didaftarkan **dengan** middleware
+  `auth:sanctum`. Seluruh route `kategori` dan `komik` (`Route::apiResource`) sekarang
+  dibungkus grup `Route::middleware('auth:sanctum')`, jadi semua request ke endpoint itu
+  wajib bawa token yang valid.
+- **Exception handling untuk 401** — ditambahkan penanganan khusus
+  `Illuminate\Auth\AuthenticationException` di `bootstrap/app.php`, supaya request tanpa
+  token (atau token tidak valid) ke route yang di-protect balik JSON rapi
+  `{"success":false,"message":"..."}` dengan status **401**, bukan halaman HTML atau error
+  500. (Sempat ketemu bug: middleware auth bawaan Laravel coba redirect ke route bernama
+  `login` kalau request dianggap "bukan mau JSON", dan karena kita belum kasih nama ke route
+  `/login`, ini malah nge-crash jadi 500 "Route [login] not defined". Sudah diperbaiki
+  dengan kasih `->name('login')` ke route login-nya.)
+- Sudah diuji manual: akses `GET /api/komik` tanpa token → 401 JSON rapi. Login pakai user
+  seed (`test@example.com` / `password`) → dapat token. Akses `GET /api/komik` &
+  `GET /api/kategori` pakai token itu → berhasil. Logout → token langsung tidak berlaku lagi
+  (dicoba akses ulang setelah logout, balik 401 lagi). `POST /api/peminjaman` **sengaja
+  tidak di-protect** dan sudah dicek tetap bisa diakses tanpa token.
+
+### Tugas Kamu
+
+Lindungi `AnggotaController` dan `PeminjamanController` dengan middleware `auth:sanctum` yang
+sama (bungkus route-nya di `routes/api.php` dengan `Route::middleware('auth:sanctum')->group(...)`
+seperti yang sudah dilakukan untuk `kategori`/`komik`).
+
+Setelah itu, **uji semua endpoint** `anggota` dan `peminjaman`:
+
+- Tanpa token → harus dapat **401**.
+- Dengan token valid → harus berhasil seperti biasa.
+
+Screenshot hasil pengujian di Postman untuk kedua kondisi (tanpa token dan dengan token).
+
+**Cara dapat token untuk testing** (lewat Postman atau curl):
+
+```
+POST /api/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "test@example.com",
+  "password": "password"
+}
+```
+
+Response-nya berisi `data.token` — pakai nilai itu sebagai header `Authorization: Bearer <token>`
+di setiap request ke endpoint yang di-protect.
+
+### Endpoint yang Sudah Jadi (Referensi Pola)
+
+Hasil `php artisan route:list --path=api`:
+
+```
+POST        api/login                                    → AuthController@login   (publik)
+POST        api/logout                                    → AuthController@logout  (auth:sanctum)
+
+GET|HEAD    api/kategori              kategori.index    → KategoriController@index   (auth:sanctum)
+POST        api/kategori              kategori.store    → KategoriController@store   (auth:sanctum)
+GET|HEAD    api/kategori/{kategori}   kategori.show     → KategoriController@show    (auth:sanctum)
+PUT|PATCH   api/kategori/{kategori}   kategori.update   → KategoriController@update  (auth:sanctum)
+DELETE      api/kategori/{kategori}   kategori.destroy  → KategoriController@destroy (auth:sanctum)
+
+GET|HEAD    api/komik                 komik.index       → KomikController@index      (auth:sanctum)
+POST        api/komik                 komik.store       → KomikController@store      (auth:sanctum)
+GET|HEAD    api/komik/{komik}         komik.show        → KomikController@show       (auth:sanctum)
+PUT|PATCH   api/komik/{komik}         komik.update      → KomikController@update     (auth:sanctum)
+DELETE      api/komik/{komik}         komik.destroy     → KomikController@destroy    (auth:sanctum)
+
+POST        api/peminjaman                              → PeminjamanController@store (belum di-protect)
+```
+
 ## Cara Menjalankan
 
 ```bash
