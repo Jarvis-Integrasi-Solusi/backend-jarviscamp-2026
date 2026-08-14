@@ -16,3 +16,4 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 Route::post('/peminjaman', [PeminjamanController::class, 'store']);
+Route::put('/peminjaman/{id}/kembali', [PeminjamanController::class, 'kembali']);

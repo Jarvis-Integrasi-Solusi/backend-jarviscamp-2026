@@ -41,4 +41,37 @@ class PeminjamanController extends Controller
 
         return response()->json($peminjaman->fresh(), 201);
     }
+
+    /**
+     * Memproses pengembalian komik.
+     */
+    public function kembali(Request $request, string $id)
+    {
+        $peminjaman = Peminjaman::findOrFail($id);
+
+        if ($peminjaman->status === 'dikembalikan') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Komik ini sudah dikembalikan sebelumnya.',
+            ], 400);
+        }
+
+        DB::transaction(function () use ($peminjaman) {
+            $peminjaman->update([
+                'status' => 'dikembalikan',
+                'tanggal_kembali' => now()->toDateString(),
+            ]);
+
+            $komik = Komik::find($peminjaman->komik_id);
+            if ($komik) {
+                $komik->increment('stok');
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengembalian komik berhasil.',
+            'data' => $peminjaman->fresh()
+        ]);
+    }
 }
