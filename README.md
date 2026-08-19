@@ -6,6 +6,64 @@ Dokumentasi ini akan membahas secara lengkap alur pembuatan aplikasi ini dari aw
 
 ---
 
+## 🗺️ Entity Relationship Diagram (ERD)
+
+Berikut adalah struktur relasi antar tabel (database schema) yang digunakan dalam sistem ini:
+
+```mermaid
+erDiagram
+    users {
+        integer id PK
+        varchar name
+        varchar email
+        varchar password
+        timestamp created_at
+        timestamp updated_at
+    }
+    kategori {
+        integer id PK
+        varchar nama_kategori
+        timestamp created_at
+        timestamp updated_at
+    }
+    komiks {
+        integer id PK
+        varchar judul
+        varchar penulis
+        integer kategori_id FK
+        integer stok
+        varchar status
+        varchar file_pdf
+        timestamp created_at
+        timestamp updated_at
+    }
+    anggota {
+        integer id PK
+        varchar nama
+        varchar no_hp
+        text alamat
+        date tanggal_daftar
+        timestamp created_at
+        timestamp updated_at
+    }
+    peminjaman {
+        integer id PK
+        integer anggota_id FK
+        integer komik_id FK
+        date tanggal_pinjam
+        date tanggal_kembali
+        varchar status
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    kategori ||--o{ komiks : "memiliki"
+    anggota ||--o{ peminjaman : "melakukan"
+    komiks ||--o{ peminjaman : "dipinjam pada"
+```
+
+---
+
 ## 📑 Alur Pembuatan (Step-by-Step)
 
 Untuk membangun sistem backend yang *scalable* dan rapi, kita mengikuti urutan pengembangan yang terstruktur:
